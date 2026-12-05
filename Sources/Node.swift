@@ -487,13 +487,27 @@ open class Node: Equatable, Hashable {
     /**
      Gets the Document associated with this Node.
      - returns: the Document associated with this Node, or `nil` if there is no such Document.
+
+     Walks up the parents iteratively so deep trees cannot overflow the stack. An ancestor of any
+     other class is asked through its own `ownerDocument()`, so subclass overrides still apply.
      */
     @inline(__always)
     open func ownerDocument() -> Document? {
         if let document = self as? Document {
             return document
         }
-        return parentNode?.ownerDocument()
+        var node = parentNode
+        while let current = node {
+            let kind = type(of: current)
+            if kind == Document.self {
+                return current as? Document
+            }
+            guard kind == Element.self || kind == FormElement.self else {
+                return current.ownerDocument()
+            }
+            node = current.parentNode
+        }
+        return nil
     }
 
     /// A token that changes when text content in this node's tree mutates.

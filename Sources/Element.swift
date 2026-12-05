@@ -720,12 +720,13 @@ open class Element: Node {
         return parents
     }
     
+    /// Collects the ancestors closest first, iteratively so deep trees cannot overflow the stack.
     @inline(__always)
     private static func accumulateParents(_ el: Element, _ parents: Elements) {
-        let parent: Element? = el.parent()
-        if (parent != nil && !(parent!.tagNameUTF8() == Element.rootString)) {
-            parents.add(parent!)
-            accumulateParents(parent!, parents)
+        var current = el
+        while let parent = current.parent(), !(parent.tagNameUTF8() == Element.rootString) {
+            parents.add(parent)
+            current = parent
         }
     }
     
@@ -2251,17 +2252,22 @@ open class Element: Node {
     /**
      Test if this element has any text content (that is not just whitespace).
      - returns: true if element has non-blank text content.
+
+     Walks the subtree iteratively so deep trees cannot overflow the stack.
      */
     public func hasText() -> Bool {
-        for child: Node in childNodes {
+        var stack: [IndexingIterator<[Node]>] = [childNodes.makeIterator()]
+        while !stack.isEmpty {
+            guard let child = stack[stack.count - 1].next() else {
+                stack.removeLast()
+                continue
+            }
             if let textNode = (child as? TextNode) {
                 if (!textNode.isBlank()) {
                     return true
                 }
             } else if let el = (child as? Element) {
-                if (el.hasText()) {
-                    return true
-                }
+                stack.append(el.childNodes.makeIterator())
             }
         }
         return false
